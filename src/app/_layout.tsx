@@ -1,18 +1,30 @@
-import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router';
-import * as SplashScreen from 'expo-splash-screen';
-import { useColorScheme } from 'react-native';
+// File: Manifesta/src/app/_layout.tsx
 
-import { AnimatedSplashOverlay } from '@/components/animated-icon';
-import AppTabs from '@/components/app-tabs';
+import { Stack, useRouter } from 'expo-router';
+import { useEffect } from 'react';
+import { getToken } from '../api';
+import { colors } from '../colors';
 
-SplashScreen.preventAutoHideAsync();
+export default function RootLayout() {
+  const router = useRouter();
 
-export default function TabLayout() {
-  const colorScheme = useColorScheme();
+  // App khulte hi check karo: token nahi hai to Login screen par bhejo
+  useEffect(() => {
+    async function check() {
+      const token = await getToken();
+      if (!token) {
+        router.replace('/login' as any);
+      }
+    }
+    check();
+  }, []);
+
   return (
-    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <AnimatedSplashOverlay />
-      <AppTabs />
-    </ThemeProvider>
+    <Stack
+      screenOptions={{
+        headerShown: false,
+        contentStyle: { backgroundColor: colors.cream },
+      }}
+    />
   );
 }
