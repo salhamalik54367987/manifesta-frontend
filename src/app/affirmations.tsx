@@ -1,4 +1,4 @@
-// File: Manifesta/src/app/(tabs)/affirmations.tsx
+// File: Manifesta/src/app/affirmations.tsx
 
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -12,8 +12,8 @@ import {
     View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { apiRequest } from '../../api';
-import { colors } from '../../colors';
+import { apiRequest } from '../api';
+import { colors } from '../colors';
 
 type Affirmation = {
   id: string;
