@@ -1,21 +1,21 @@
 // File: Manifesta/src/app/(tabs)/notes.tsx
 
+import { Ionicons } from '@expo/vector-icons';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import {
-  ActivityIndicator,
-  Alert,
-  Modal,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
+    ActivityIndicator,
+    Alert,
+    Modal,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TouchableOpacity,
+    View,
 } from 'react-native';
-import { useFocusEffect, useRouter } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { colors } from '../../colors';
 import { apiRequest } from '../../api';
+import { colors } from '../../colors';
 
 type Prompt = {
   title: string;
@@ -390,3 +390,58 @@ const styles = StyleSheet.create({
     opacity: 0.85,
     lineHeight: 20,
   },
+  overlay: {
+    flex: 1,
+    backgroundColor: 'rgba(91, 75, 138, 0.35)',
+    justifyContent: 'center',
+    padding: 24,
+  },
+  modalCard: {
+    backgroundColor: colors.cream,
+    borderRadius: 24,
+    padding: 22,
+    maxHeight: '80%',
+  },
+  modalTitle: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: colors.purple,
+    textAlign: 'center',
+  },
+  modalDate: {
+    fontSize: 12,
+    color: colors.grayText,
+    textAlign: 'center',
+    marginTop: 4,
+    marginBottom: 12,
+  },
+  modalScroll: {
+    marginBottom: 14,
+  },
+  modalContent: {
+    fontSize: 16,
+    color: colors.purple,
+    lineHeight: 24,
+  },
+  deleteButton: {
+    borderWidth: 1,
+    borderColor: colors.danger,
+    borderRadius: 14,
+    paddingVertical: 12,
+    alignItems: 'center',
+  },
+  deleteText: {
+    color: colors.danger,
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  closeButton: {
+    paddingVertical: 12,
+    alignItems: 'center',
+    marginTop: 4,
+  },
+  closeText: {
+    color: colors.grayText,
+    fontSize: 15,
+  },
+});

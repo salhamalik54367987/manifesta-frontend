@@ -1,9 +1,11 @@
 // File: Manifesta/src/app/(tabs)/vision-board.tsx
 
+import * as ImagePicker from 'expo-image-picker';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import {
     ActivityIndicator,
+    Alert,
     Image,
     KeyboardAvoidingView,
     Modal,
@@ -21,7 +23,7 @@ import { colors } from '../../colors';
 
 type VisionItem = {
   _id: string;
-  image: string;
+  image: string | null;
   caption: string | null;
   rotation: number;
   height: number;
@@ -36,10 +38,12 @@ export default function VisionBoardScreen() {
 
   const [fullItem, setFullItem] = useState<VisionItem | null>(null);
 
-  const [captionItem, setCaptionItem] = useState<VisionItem | null>(null);
+  const [modalVisible, setModalVisible] = useState(false);
+  const [editing, setEditing] = useState<VisionItem | null>(null);
   const [captionText, setCaptionText] = useState('');
+  const [imageData, setImageData] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [captionError, setCaptionError] = useState('');
+  const [modalError, setModalError] = useState('');
 
   const loadItems = useCallback(async () => {
     try {
@@ -59,44 +63,109 @@ export default function VisionBoardScreen() {
     }, [loadItems])
   );
 
-  function openCaption(item: VisionItem) {
-    setCaptionItem(item);
+  function openNew() {
+    setEditing(null);
+    setCaptionText('');
+    setImageData(null);
+    setModalError('');
+    setModalVisible(true);
+  }
+
+  function openEdit(item: VisionItem) {
+    setEditing(item);
     setCaptionText(item.caption || '');
-    setCaptionError('');
+    setImageData(item.image || null);
+    setModalError('');
+    setModalVisible(true);
   }
 
-  function closeCaption() {
-    setCaptionItem(null);
+  function closeModal() {
+    setModalVisible(false);
   }
 
-  async function saveCaption(newCaption: string | null) {
-    if (!captionItem) {
+  async function pickPhoto() {
+    setModalError('');
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        quality: 0.4,
+        base64: true,
+      });
+
+      if (result.canceled) {
+        return;
+      }
+
+      const asset = result.assets[0];
+      if (!asset.base64) {
+        setModalError('Could not read this photo. Please try another one.');
+        return;
+      }
+
+      const type = asset.mimeType || 'image/jpeg';
+      setImageData('data:' + type + ';base64,' + asset.base64);
+    } catch (err: any) {
+      setModalError(err.message || 'Could not open your gallery.');
+    }
+  }
+
+  async function handleSave() {
+    if (!imageData && !captionText.trim()) {
+      setModalError('Please add a photo or write some text.');
       return;
     }
 
     setSaving(true);
-    setCaptionError('');
+    setModalError('');
     try {
-      const updated = await apiRequest(
-        '/api/visionboard/' + captionItem._id,
-        'PUT',
-        { caption: newCaption }
-      );
-      setItems(items.map((i) => (i._id === updated._id ? updated : i)));
-      setCaptionItem(null);
+      const body = {
+        image: imageData,
+        caption: captionText.trim() ? captionText.trim() : null,
+      };
+
+      if (editing) {
+        const updated = await apiRequest(
+          '/api/visionboard/' + editing._id,
+          'PUT',
+          body
+        );
+        setItems(items.map((i) => (i._id === updated._id ? updated : i)));
+      } else {
+        const created = await apiRequest('/api/visionboard', 'POST', body);
+        setItems([created, ...items]);
+      }
+
+      setModalVisible(false);
     } catch (err: any) {
-      setCaptionError(err.message || 'Could not save the note.');
+      setModalError(err.message || 'Could not save.');
     } finally {
       setSaving(false);
     }
   }
 
-  function handleSaveNote() {
-    if (!captionText.trim()) {
-      setCaptionError('Please write a note first.');
+  function handleDelete() {
+    if (!editing) {
       return;
     }
-    saveCaption(captionText.trim());
+    const target = editing;
+
+    Alert.alert('Delete item', 'Are you sure you want to delete this?', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await apiRequest('/api/visionboard/' + target._id, 'DELETE');
+            setItems(items.filter((i) => i._id !== target._id));
+            setModalVisible(false);
+          } catch (err: any) {
+            setModalError(err.message || 'Could not delete.');
+          }
+        },
+      },
+    ]);
   }
 
   // Do columns: ek ek karke left aur right mein baanto
@@ -104,11 +173,27 @@ export default function VisionBoardScreen() {
   const rightColumn = items.filter((_, index) => index % 2 === 1);
 
   function renderCard(item: VisionItem) {
+    const rotateStyle = { transform: [{ rotate: item.rotation + 'deg' }] };
+
+    // Photo nahi hai: sirf text wala card
+    if (!item.image) {
+      return (
+        <View key={item._id} style={styles.cardWrap}>
+          <TouchableOpacity
+            style={[styles.textCard, rotateStyle]}
+            activeOpacity={0.85}
+            onPress={() => openEdit(item)}
+          >
+            <Text style={styles.textCardText}>{item.caption}</Text>
+          </TouchableOpacity>
+        </View>
+      );
+    }
+
+    // Photo hai: polaroid
     return (
       <View key={item._id} style={styles.cardWrap}>
-        <View
-          style={[styles.polaroid, { transform: [{ rotate: item.rotation + 'deg' }] }]}
-        >
+        <View style={[styles.polaroid, rotateStyle]}>
           <TouchableOpacity activeOpacity={0.9} onPress={() => setFullItem(item)}>
             <Image
               source={{ uri: item.image }}
@@ -121,7 +206,7 @@ export default function VisionBoardScreen() {
             <TouchableOpacity
               style={styles.sticky}
               activeOpacity={0.8}
-              onPress={() => openCaption(item)}
+              onPress={() => openEdit(item)}
             >
               <Text style={styles.stickyText}>{item.caption}</Text>
             </TouchableOpacity>
@@ -129,7 +214,7 @@ export default function VisionBoardScreen() {
             <TouchableOpacity
               style={styles.addNote}
               activeOpacity={0.8}
-              onPress={() => openCaption(item)}
+              onPress={() => openEdit(item)}
             >
               <Text style={styles.addNoteText}>+ add note</Text>
             </TouchableOpacity>
@@ -146,6 +231,14 @@ export default function VisionBoardScreen() {
       >
         <Text style={styles.title}>Vision Board</Text>
         <Text style={styles.subtitle}>See your dreams come alive</Text>
+
+        <TouchableOpacity
+          style={styles.newButton}
+          onPress={openNew}
+          activeOpacity={0.8}
+        >
+          <Text style={styles.newButtonText}>+ Add to Vision Board</Text>
+        </TouchableOpacity>
 
         {loading ? (
           <ActivityIndicator
@@ -172,7 +265,7 @@ export default function VisionBoardScreen() {
         onRequestClose={() => setFullItem(null)}
       >
         <View style={styles.fullOverlay}>
-          {fullItem ? (
+          {fullItem && fullItem.image ? (
             <Image
               source={{ uri: fullItem.image }}
               style={styles.fullImage}
@@ -192,56 +285,82 @@ export default function VisionBoardScreen() {
       </Modal>
 
       <Modal
-        visible={captionItem !== null}
+        visible={modalVisible}
         transparent
         animationType="fade"
-        onRequestClose={closeCaption}
+        onRequestClose={closeModal}
       >
         <KeyboardAvoidingView
           style={styles.overlay}
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         >
-          <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>Your note</Text>
+          <ScrollView
+            contentContainerStyle={styles.overlayScroll}
+            keyboardShouldPersistTaps="handled"
+          >
+            <View style={styles.modalCard}>
+              <Text style={styles.modalTitle}>
+                {editing ? 'Edit Vision' : 'New Vision'}
+              </Text>
 
-            <TextInput
-              style={styles.modalInput}
-              placeholder="Write a little note for this photo..."
-              placeholderTextColor={colors.grayText}
-              value={captionText}
-              onChangeText={setCaptionText}
-              multiline
-              textAlignVertical="top"
-            />
+              {imageData ? (
+                <Image
+                  source={{ uri: imageData }}
+                  style={styles.preview}
+                  resizeMode="cover"
+                />
+              ) : null}
 
-            {captionError ? <Text style={styles.error}>{captionError}</Text> : null}
+              <TouchableOpacity style={styles.photoButton} onPress={pickPhoto}>
+                <Text style={styles.photoButtonText}>
+                  {imageData ? 'Change Photo' : 'Choose Photo from Gallery'}
+                </Text>
+              </TouchableOpacity>
 
-            <TouchableOpacity
-              style={styles.saveButton}
-              onPress={handleSaveNote}
-              disabled={saving}
-            >
-              {saving ? (
-                <ActivityIndicator color={colors.white} />
-              ) : (
-                <Text style={styles.saveText}>Save</Text>
-              )}
-            </TouchableOpacity>
+              {imageData ? (
+                <TouchableOpacity
+                  style={styles.removePhotoButton}
+                  onPress={() => setImageData(null)}
+                >
+                  <Text style={styles.removePhotoText}>Remove Photo</Text>
+                </TouchableOpacity>
+              ) : null}
 
-            {captionItem && captionItem.caption ? (
+              <TextInput
+                style={styles.modalInput}
+                placeholder="Write your vision, for example: My dream car"
+                placeholderTextColor={colors.grayText}
+                value={captionText}
+                onChangeText={setCaptionText}
+                multiline
+                textAlignVertical="top"
+              />
+
+              {modalError ? <Text style={styles.error}>{modalError}</Text> : null}
+
               <TouchableOpacity
-                style={styles.removeButton}
-                onPress={() => saveCaption(null)}
+                style={styles.saveButton}
+                onPress={handleSave}
                 disabled={saving}
               >
-                <Text style={styles.removeText}>Remove note</Text>
+                {saving ? (
+                  <ActivityIndicator color={colors.white} />
+                ) : (
+                  <Text style={styles.saveText}>Save</Text>
+                )}
               </TouchableOpacity>
-            ) : null}
 
-            <TouchableOpacity style={styles.cancelButton} onPress={closeCaption}>
-              <Text style={styles.cancelText}>Cancel</Text>
-            </TouchableOpacity>
-          </View>
+              {editing ? (
+                <TouchableOpacity style={styles.deleteButton} onPress={handleDelete}>
+                  <Text style={styles.deleteText}>Delete</Text>
+                </TouchableOpacity>
+              ) : null}
+
+              <TouchableOpacity style={styles.cancelButton} onPress={closeModal}>
+                <Text style={styles.cancelText}>Cancel</Text>
+              </TouchableOpacity>
+            </View>
+          </ScrollView>
         </KeyboardAvoidingView>
       </Modal>
     </View>
@@ -268,7 +387,22 @@ const styles = StyleSheet.create({
     color: colors.grayText,
     textAlign: 'center',
     marginTop: 6,
-    marginBottom: 22,
+    marginBottom: 18,
+  },
+  newButton: {
+    borderWidth: 2,
+    borderStyle: 'dashed',
+    borderColor: colors.button,
+    borderRadius: 18,
+    paddingVertical: 14,
+    alignItems: 'center',
+    marginHorizontal: 8,
+    marginBottom: 20,
+  },
+  newButtonText: {
+    fontSize: 16,
+    color: colors.purple,
+    fontWeight: '600',
   },
   error: {
     color: colors.danger,
@@ -326,6 +460,25 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: colors.grayText,
   },
+  textCard: {
+    backgroundColor: colors.pink,
+    borderRadius: 8,
+    padding: 16,
+    minHeight: 110,
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOpacity: 0.12,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 3,
+  },
+  textCardText: {
+    fontSize: 18,
+    fontWeight: '600',
+    color: colors.purple,
+    textAlign: 'center',
+    lineHeight: 26,
+  },
   fullOverlay: {
     flex: 1,
     backgroundColor: 'rgba(30, 20, 50, 0.95)',
@@ -359,6 +512,9 @@ const styles = StyleSheet.create({
   overlay: {
     flex: 1,
     backgroundColor: 'rgba(91, 75, 138, 0.35)',
+  },
+  overlayScroll: {
+    flexGrow: 1,
     justifyContent: 'center',
     padding: 24,
   },
@@ -374,6 +530,34 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginBottom: 14,
   },
+  preview: {
+    width: '100%',
+    height: 180,
+    borderRadius: 14,
+    marginBottom: 12,
+    backgroundColor: colors.lavender,
+  },
+  photoButton: {
+    backgroundColor: colors.lavender,
+    borderRadius: 14,
+    paddingVertical: 12,
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  photoButtonText: {
+    color: colors.purple,
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  removePhotoButton: {
+    paddingVertical: 8,
+    alignItems: 'center',
+    marginBottom: 6,
+  },
+  removePhotoText: {
+    color: colors.danger,
+    fontSize: 14,
+  },
   modalInput: {
     backgroundColor: colors.white,
     borderWidth: 1,
@@ -382,7 +566,7 @@ const styles = StyleSheet.create({
     padding: 14,
     fontSize: 16,
     color: colors.purple,
-    minHeight: 100,
+    minHeight: 90,
   },
   saveButton: {
     backgroundColor: colors.button,
@@ -396,7 +580,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '700',
   },
-  removeButton: {
+  deleteButton: {
     borderWidth: 1,
     borderColor: colors.danger,
     borderRadius: 14,
@@ -404,7 +588,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginTop: 10,
   },
-  removeText: {
+  deleteText: {
     color: colors.danger,
     fontSize: 16,
     fontWeight: '600',
